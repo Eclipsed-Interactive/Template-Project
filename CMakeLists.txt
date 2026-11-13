@@ -1,113 +1,118 @@
-cmake_minimum_required(VERSION 3.19.2)
+cmake_minimum_required(VERSION "4.0.0")
 
-set(GAME_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Project")
+include(Tools/options.cmake)
+include(Tools/generate_files.cmake)
 
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_PCH_INSTANTIATE_TEMPLATES ON)
-set(CMAKE_UNITY_BUILD ON)
+get_filename_component(PLUGIN_NAME "${CMAKE_CURRENT_SOURCE_DIR}" NAME)
+string(REPLACE "-" "_" PLUGIN_NAME "${PLUGIN_NAME}")
 
-set(PROJECT_DIR "${PROJECT_DIR}" CACHE PATH "Where to place executables")
-set(ENGINE_PATH "${ENGINE_PATH}" CACHE PATH "Where to place executables")
 
-project(Eclipsed-Game LANGUAGES CXX)
+project(${PLUGIN_NAME} LANGUAGES CXX C)
 
-option(BUILD_GAME "Build game as static library." OFF)
-option(ECLIPSED_EDITOR "Build game as static library." OFF)
-
-set(CONFIG "Debug" CACHE STRING "Game build path")
-
-option(ENABLE_NETWORKING "Includes the network engine in game build." ON)
-if(${ENABLE_NETWORKING})
-    add_compile_definitions(ECLIPSED_NETWORKING)
-endif()
-
-option(ENABLE_STEAM_SDK "Enables the steam sdk." ON)
-if(${ENABLE_STEAM_SDK})
-    add_compile_definitions(ENABLE_STEAM_SDK)
-endif()
-
-option(ENABLE_DISCORD_SDK "Enables the discord sdk." ON)
-if(${ENABLE_DISCORD_SDK})
-    add_compile_definitions(ENABLE_DISCORD_SDK)
-endif()
-
-file(GLOB_RECURSE GAME_SOURCES
-    "${GAME_ROOT}/*.cpp"
-    "${GAME_ROOT}/*.h"
-    "${GAME_ROOT}/*.c"
-    "${GAME_ROOT}/*.hpp"
-    "${GAME_ROOT}/*.ipp"
-    "${GAME_ROOT}/*.inl"
+set(ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Content")
+file(GLOB_RECURSE SOURCE
+    "${ROOT}/*.cpp"
+    "${ROOT}/*.h"
+    "${ROOT}/*.c"
+    "${ROOT}/*.hpp"
+    "${ROOT}/*.ipp"
+    "${ROOT}/*.inl"
 )
 
-if(${ECLIPSED_EDITOR})
-    add_library(Game SHARED ${GAME_SOURCES})
-    add_compile_definitions(
-        ECLIPSED_EDITOR
-        _ECLIPSED_GAME_EXPORT_DLL
-    )
-else()
-    add_library(Game STATIC ${GAME_SOURCES})
-endif()
-
-target_include_directories(Game PUBLIC ${GAME_ROOT})
-
-target_link_options(Game PRIVATE /OPT:NOREF /OPT:NOICF)
-
-set_target_properties(Game PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Temp"
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_SOURCE_DIR}/Temp"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_SOURCE_DIR}/Temp"
-    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_CURRENT_SOURCE_DIR}/Temp"
-    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_CURRENT_SOURCE_DIR}/Temp"
+set(GEN_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Generated")
+file(GLOB_RECURSE GEN_SOURCE
+    "${GEN_ROOT}/*.cpp"
+    "${GEN_ROOT}/*.h"
+    "${GEN_ROOT}/*.c"
+    "${GEN_ROOT}/*.hpp"
+    "${GEN_ROOT}/*.ipp"
+    "${GEN_ROOT}/*.inl"
 )
 
-set(DIR "")
+message("TYPE: ${PLUGIN_LIBRARY_TYPE}")
 
-if(NOT DEFINED ENGINE_PATH OR "${ENGINE_PATH}" STREQUAL "")
-    set(DIR "${CMAKE_SOURCE_DIR}")
-else()
-    set(DIR "${ENGINE_PATH}")
+if("${PLUGIN_LIBRARY_TYPE}" STREQUAL "")
+    set(PLUGIN_LIBRARY_TYPE "SHARED")
 endif()
 
-message(STATUS "CONFIG: ${CONFIG}")
-message(STATUS "ENGINE_PATH: ${DIR}")
+add_library(${PLUGIN_NAME} ${PLUGIN_LIBRARY_TYPE})
 
-function(LINK_GAME_LIBRARIES)
-    target_include_directories(Game PRIVATE 
-        ${DIR}/Source/Engine/EclipsedEngine
-        ${DIR}/Source/Engine/Modules/AssetEngine
-        ${DIR}/Source/Engine/Modules/GraphicsEngine
-        ${DIR}/Source/Engine/Modules/PhysicsEngine
-        ${DIR}/Source/Engine/Modules/NetworkEngine
-        ${DIR}/Source/Externals
-    )
-endfunction()
-
-function(LINK_EDITOR_LIBRARIES)
-    target_include_directories(Game PRIVATE
-        ${DIR}/Source/Engine/EclipsedEngine
-        ${DIR}/Source/Engine/Modules/CoreEngine
-        ${DIR}/Source/Engine/Modules/AssetEngine
-        ${DIR}/Source/Engine/Modules/GraphicsEngine
-        ${DIR}/Source/Engine/Modules/PhysicsEngine
-        ${DIR}/Source/Engine/Modules/NetworkEngine 
-        ${DIR}/Source/Externals/steamsdk 
-        ${DIR}/Source/Externals/DiscordSDK 
-        ${DIR}/Source/Externals
-    )
-endfunction()
-
-if(${ECLIPSED_EDITOR})
-    LINK_EDITOR_LIBRARIES()
-else()
-    LINK_GAME_LIBRARIES()
-endif()
-
-list(APPEND CMAKE_PREFIX_PATH "${ENGINE_PATH}/Temp/Install")
-
-# Remove this find_package - it's not needed since we're linking directly
-find_package(EntityEngine REQUIRED)
-target_link_libraries(Game PRIVATE
-    Eclipsed::EntityEngine
+set_target_properties(${PLUGIN_NAME} PROPERTIES
+    MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>"
 )
+
+set(PLUGIN_OUTPUT_PATH "${CMAKE_SOURCE_DIR}/Bin")
+
+
+
+message("OUTPUT PATH = ${PLUGIN_OUTPUT_PATH}")
+
+set_target_properties(${PLUGIN_NAME} PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${PLUGIN_OUTPUT_PATH}"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${PLUGIN_OUTPUT_PATH}"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PLUGIN_OUTPUT_PATH}"
+)
+
+
+
+
+
+set(ENGINE_ROOT "$ENV{ECLIPSED_ENGINE_ROOT}")
+
+if(NOT ENGINE_ROOT)
+    message(FATAL_ERROR "ECLIPSED_ENGINE_ROOT is not set")
+endif()
+
+target_precompile_headers(${PLUGIN_NAME} PRIVATE
+    "$<$<COMPILE_LANGUAGE:CXX>:${ENGINE_ROOT}/Source/Modules/Core/Core/Eclipsed.pch.h>"
+)
+
+target_include_directories(${PLUGIN_NAME} PRIVATE
+    "${ENGINE_ROOT}/Source/EclipsedEngine"
+    "${ENGINE_ROOT}/Source/Modules/Reflection"
+    "${ENGINE_ROOT}/Source/Modules/Renderer"
+    "${ENGINE_ROOT}/Source/Modules/Core"
+    "${ENGINE_ROOT}/Source/Modules/ECS"
+
+    "${ENGINE_ROOT}/Source/Externals/cereal"
+    "${ENGINE_ROOT}/Source/Externals/rapidjson"
+)
+
+target_link_libraries(${PLUGIN_NAME} PRIVATE
+    "${ENGINE_ROOT}/Bin/Libs/$<CONFIG>/Eclipsed.EclipsedEngine.lib"
+    "${ENGINE_ROOT}/Bin/Libs/$<CONFIG>/Eclipsed.Reflection.lib"
+    "${ENGINE_ROOT}/Bin/Libs/$<CONFIG>/Eclipsed.Renderer.lib"
+    "${ENGINE_ROOT}/Bin/Libs/$<CONFIG>/Eclipsed.Core.lib"
+    "${ENGINE_ROOT}/Bin/Libs/$<CONFIG>/Eclipsed.ECS.lib"
+)
+
+target_compile_definitions(${PLUGIN_NAME} PRIVATE EclipsedEngine_IMPORTS ECL_GAME)
+
+
+target_include_directories(${PLUGIN_NAME} 
+    PUBLIC 
+        ${CMAKE_CURRENT_SOURCE_DIR}/Content
+        ${CMAKE_CURRENT_SOURCE_DIR}/Generated
+    )
+
+if(SOURCE)
+    target_sources(${PLUGIN_NAME} PRIVATE
+        ${SOURCE}
+    )
+
+    source_group(
+        TREE "${CMAKE_CURRENT_SOURCE_DIR}/Content"
+        FILES ${SOURCE}
+    )
+endif()
+
+if(GEN_SOURCE)
+    target_sources(${PLUGIN_NAME} PRIVATE
+        ${GEN_SOURCE}
+    )
+
+    source_group(
+        TREE "${CMAKE_CURRENT_SOURCE_DIR}"
+        FILES ${GEN_SOURCE}
+    )
+endif()
